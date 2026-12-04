@@ -318,7 +318,7 @@ CREATE TABLE schedule_blocks (
 CREATE INDEX schedule_blocks_day_key_idx ON schedule_blocks(day_key)
 ```
 
-The DDL is plain (not STRICT) so it runs on the older system SQLite used by CI. A v6 file must hold exactly `categories`, `later_tasks`, `notes`, and `schedule_blocks`; a v5 file must still hold exactly its three tables, so a v5 label with a `schedule_blocks` table is refused. Validation checks the columns, rowid layout, non-unique `day_key` index, all three CHECKs, the absence of foreign keys, and every row: canonical uppercase UUID, trimmed single-line title, valid day key, `REAL` `created_at`, and integer times on the 15-minute grid within 00:00–24:00 lasting at least 15 minutes. A violating file, or one labelled 7+, is refused unchanged. The upgrade is one-way: v1–v5 binaries refuse v6 ([workflow](WORKFLOW.md#schema-v6-upgrade-preparation)).
+The DDL is plain (not STRICT) so it runs on the older system SQLite used by CI. A v6 file must hold exactly `categories`, `later_tasks`, `notes`, and `schedule_blocks`; a v5 file must still hold exactly its three tables, so a v5 label with a `schedule_blocks` table is refused. Validation checks the columns, rowid layout, non-unique `day_key` index, all three CHECKs, the absence of foreign keys, and every row: canonical uppercase UUID, trimmed single-line title, valid day key, `REAL` `created_at`, and integer times on the 15-minute grid within 00:00–24:00 lasting at least 15 minutes. A violating file, or one labelled 7+, is refused unchanged. The upgrade is one-way: v1–v5 binaries refuse v6 ([workflow](WORKFLOW.md#schema-upgrades)).
 
 ### Block model and repository
 

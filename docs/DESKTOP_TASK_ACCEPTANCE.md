@@ -655,7 +655,7 @@ Remaining movement acceptance gate:
 
 1. On a fixture built from the current source, with a physical mouse, re-establish the pre-merge drag results on the merged build: cross-group row and header drops with a visible line, empty custom and General destinations, a collapsed header, a completed row, an outside-window release, edge scrolling with Escape, and offscreen reveal. Then exercise the scenarios never observed: an injected failed write, a draft during a drag, Command-2 and a day change during a drag, the category-manager guard, glance order, Move To on the merged build, and a 1,000-task drag.
 2. Check the 600 × 400 pt minimum by a real window drag, Light appearance, and VoiceOver (handle label, menu hint, Move items). Record macOS 14 as Not tested unless a macOS 14 environment is available.
-3. Before the first real-data launch of a v4 build, follow [Schema v4 upgrade preparation](WORKFLOW.md#schema-v4-upgrade-preparation). A production-identity observation needs its own identified artifact.
+3. Before the first real-data launch of a v4 build, follow [Schema v4 upgrade preparation](WORKFLOW.md#schema-upgrades). A production-identity observation needs its own identified artifact.
 
 Open issue found during Task 11 by source inspection, not reproduced in the interface: a committed move does not advance `historyRevision`. A History day detail already loaded for Today can therefore keep its pre-move grouping and order until the next refresh ([Architecture](ARCHITECTURE.md#history-read-facade-and-invalidation)). Counts are unaffected.
 

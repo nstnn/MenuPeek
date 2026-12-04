@@ -10,7 +10,7 @@ Not built, and not to be described as existing: repeating blocks, copy day or we
 
 Schema v6 adds one table, `schedule_blocks`, and its `day_key` index to the existing `notes.sqlite`. The table has no foreign keys. Known unversioned/v1–v5 stores upgrade in the existing single transaction; no task, Later, or category row, rank, rowid, or schema definition changes (hosted tests check that every prior row, rowid and schema definition of a v5 file is identical after the upgrade). A failed v6 step rolls back schema, data, and version. Malformed v6 files and files labelled 7+ are refused unchanged.
 
-**The upgrade is one-way.** Once a v6 build has opened a database, every older build (v1–v5) refuses it. Before the first real-data launch of a v6 build, quit every MenuPocket copy and back up the database as described in [Schema v6 upgrade preparation](WORKFLOW.md#schema-v6-upgrade-preparation). No real-data upgrade was performed during this work; every check used temporary databases or fixture copies.
+**The upgrade is one-way.** Once a v6 build has opened a database, every older build (v1–v5) refuses it. Before the first real-data launch of a v6 build, quit every MenuPocket copy and back up the database as described in [Schema v6 upgrade preparation](WORKFLOW.md#schema-upgrades). No real-data upgrade was performed during this work; every check used temporary databases or fixture copies.
 
 ## Source
 
@@ -142,7 +142,7 @@ Calendar acceptance is partial: every drivable Calendar check passes and no regr
 
 ### Before upgrading real data
 
-The installed `/Applications/MenuPocket.app` (executable `169a8cd2…`, running throughout) predates v6 and was not touched. Opening the real database with any v6 build is one-way. Before doing it, quit every MenuPocket copy, back up `notes.sqlite` as in [Schema v6 upgrade preparation](WORKFLOW.md#schema-v6-upgrade-preparation), and decide whether to accept the open gaps above, in particular moving blocks by drag, which has not been seen working.
+The installed `/Applications/MenuPocket.app` (executable `169a8cd2…`, running throughout) predates v6 and was not touched. Opening the real database with any v6 build is one-way. Before doing it, quit every MenuPocket copy, back up `notes.sqlite` as in [Schema v6 upgrade preparation](WORKFLOW.md#schema-upgrades), and decide whether to accept the open gaps above, in particular moving blocks by drag, which has not been seen working.
 
 ## Cleanup
 

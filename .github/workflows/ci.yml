@@ -27,6 +27,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check repository rules
+        run: python3 scripts/check-repo-rules.py
+
       - name: Show toolchain
         run: |
           xcodebuild -version

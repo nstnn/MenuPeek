@@ -189,6 +189,7 @@ private final class CarbonHotKeySystem: HotKeySystemAccess {
     }
 
     func registerHotKey(_ combination: HotKeyCombination, id: UInt32, exclusive: Bool) -> OSStatus {
+        TestHost.forbidRealSystemService("global hotkey")
         var ref: EventHotKeyRef?
         let status = RegisterEventHotKey(
             combination.keyCode,

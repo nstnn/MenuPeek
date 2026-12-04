@@ -10,8 +10,7 @@ struct MenuPocketApp {
         // The hosted XCTest process supplies isolated delegates in its tests.
         // Do not open production storage or mark onboarding in the test host.
         #if DEBUG
-        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil ||
-            NSClassFromString("XCTestCase") != nil {
+        if TestHost.isActive {
             application.run()
             return
         }
