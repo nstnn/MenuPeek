@@ -1,7 +1,7 @@
 #!/bin/bash
 # verify-menupocket fixture control. Run from anywhere:
 #   fixture.sh build                          compile a fixture app + mpax driver, print RUN=<id>
-#   fixture.sh launch <run> [--seed empty|basic|category-reordering|calendar] [--now ISO8601] [--tz ZONE]
+#   fixture.sh launch <run> [--seed empty|basic|category-reordering|calendar|days] [--now ISO8601] [--tz ZONE]
 #   fixture.sh doctor <run>                   read-only health check
 #   fixture.sh ax <run> <mpax command...>     drive the fixture (logged to actions.log)
 #   fixture.sh snapshot <run> <label>         DB rows, defaults, AX tree, screenshot -> evidence
@@ -135,7 +135,8 @@ cmd_launch() {
     done
     local data_note="seed=$seed"
     [[ -f "$data/fixture.sqlite" ]] && data_note="existing data kept (--seed ignored)"
-    rm -f "$pid_file"
+    # A launch that timed out leaves launched.pid behind; never adopt that stale PID.
+    rm -f "$pid_file" "$data/launched.pid"
     /usr/bin/open -n "$bundle" --stdout "$run_dir/fixture.log" --stderr "$run_dir/fixture.log" \
         --args --data "$data" --defaults-suite "$suite" --seed "$seed" ${extra[@]+"${extra[@]}"}
     # The first launch of a freshly signed bundle can take tens of seconds while

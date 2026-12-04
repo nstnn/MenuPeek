@@ -46,26 +46,52 @@ final class TaskHistoryState {
     @ObservationIgnored private var dayVisible = false
     @ObservationIgnored private var revision: UInt64?
     @ObservationIgnored private var preferredDay: Int
-    @ObservationIgnored private var pendingFutureDay: GregorianDay?
+    @ObservationIgnored private let makePlanned: ((GregorianDay) -> PlannedDayState)?
+    @ObservationIgnored private var plannedDirty = true
 
+    /// The editable planned day while a future date is selected. It stays while
+    /// an edit or deletion confirmation is open, even after that day becomes
+    /// Today, so the draft is kept and its save reports the change.
+    private(set) var plannedDay: PlannedDayState?
+
+    /// Days opens on tomorrow, the first day that can be planned.
     init(noteDay: NoteDay = NoteDay(),
          readMonth: @escaping (HistoryDayRange) throws -> [DayTaskSummary],
-         readDay: @escaping (String) throws -> HistoryDaySnapshot) throws {
+         readDay: @escaping (String) throws -> HistoryDaySnapshot,
+         makePlanned: ((GregorianDay) -> PlannedDayState)? = nil) throws {
         let keys = try noteDay.historyKeys()
+        let tomorrow = try keys.today.adding(days: 1)
         today = keys.today
-        selectedDay = keys.yesterday
-        month = try .month(containing: keys.yesterday)
-        preferredDay = keys.yesterday.day
+        selectedDay = tomorrow
+        month = try .month(containing: tomorrow)
+        preferredDay = tomorrow.day
         self.noteDay = noteDay
         self.readMonth = readMonth
         self.readDay = readDay
+        self.makePlanned = makePlanned
+        syncPlannedDay()
     }
 
     convenience init(dailyState: DailyNotesState, noteDay: NoteDay = NoteDay()) throws {
         try self.init(noteDay: noteDay,
                       readMonth: { try dailyState.daySummaries(in: $0) },
-                      readDay: { try dailyState.historyDaySnapshot(for: $0) })
+                      readDay: { try dailyState.historyDaySnapshot(for: $0) },
+                      makePlanned: { dailyState.makePlannedDayState(for: $0) })
     }
+
+    enum DayMode: Equatable { case past, today, future }
+
+    /// How the selected day's detail behaves: read-only past, a Today summary,
+    /// or an editable plan. A kept planned editor stays in future mode.
+    var selectedMode: DayMode? {
+        guard let selectedDay else { return nil }
+        if let plannedDay, plannedDay.day == selectedDay { return .future }
+        if selectedDay < today { return .past }
+        return selectedDay == today ? .today : .future
+    }
+
+    /// A planned edit or deletion confirmation must finish before another day is chosen.
+    var isPlannedDayBusy: Bool { plannedDay?.isBusy ?? false }
 
     var progress: NoteProgress? { daySnapshot?.progress }
     var detailGroups: [HistoryDetailGroup] {
@@ -108,7 +134,7 @@ final class TaskHistoryState {
         dayDirty = true
         invalidateMonth()
         invalidateDay()
-        if let candidate = pendingFutureDay { selectedDay = candidate <= today ? candidate : nil }
+        syncPlannedDay()
         reloadVisible()
     }
 
@@ -119,23 +145,25 @@ final class TaskHistoryState {
             month = range
             invalidateMonth()
         }
+        guard !isPlannedDayBusy || plannedDay?.day == day else { return }
         self.filter = filter
         preferredDay = day.day
-        pendingFutureDay = nil
         selectedDay = day
         invalidateDay()
+        syncPlannedDay()
         reloadVisible()
     }
 
     func changeMonth(containing day: GregorianDay) throws {
+        guard !isPlannedDayBusy else { return }
         let range = try HistoryDayRange.month(containing: day)
         let candidate = try range.day(clampedTo: preferredDay)
         preferredDay = candidate.day
         month = range
         invalidateMonth()
         invalidateDay()
-        selectedDay = candidate <= today ? candidate : nil
-        pendingFutureDay = candidate > today ? candidate : nil
+        selectedDay = candidate
+        syncPlannedDay()
         reloadVisible()
     }
 
@@ -177,11 +205,29 @@ final class TaskHistoryState {
         daySnapshot = nil
         dayIssue = nil
         dayDirty = true
+        plannedDirty = true
+    }
+
+    /// Keeps `plannedDay` matched to a future selection, retaining a busy one.
+    private func syncPlannedDay() {
+        if let plannedDay, plannedDay.isBusy, plannedDay.day == selectedDay { return }
+        guard let selectedDay, selectedDay > today, let makePlanned else {
+            plannedDay = nil
+            return
+        }
+        if plannedDay?.day != selectedDay {
+            plannedDay = makePlanned(selectedDay)
+            plannedDirty = true
+        }
     }
 
     private func reloadVisible() {
-        if (monthVisible || (dayVisible && pendingFutureDay != nil)) && monthDirty { loadMonth() }
+        if monthVisible && monthDirty { loadMonth() }
         if dayVisible && dayDirty { loadDay() }
+        if dayVisible && plannedDirty, let plannedDay {
+            plannedDay.load()
+            plannedDirty = false
+        }
     }
 
     private func loadMonth() {
@@ -193,12 +239,6 @@ final class TaskHistoryState {
             }
             monthSummaries = summaries
             monthIssue = nil
-            if let candidate = pendingFutureDay {
-                let previousSelection = selectedDay
-                selectedDay = candidate <= today || summaries.contains(where: { $0.day == candidate && $0.progress.total > 0 })
-                    ? candidate : nil
-                if previousSelection != selectedDay { invalidateDay() }
-            }
         } catch {
             monthSummaries = nil
             monthIssue = .month

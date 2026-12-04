@@ -1,13 +1,16 @@
 import SwiftUI
 
-/// History's month controls, month calendar, and the selected day's read-only
-/// detail. Wide windows place detail beside the calendar; narrow windows place
-/// it below.
+/// Days: month controls, the month calendar, and the selected day's detail.
+/// A past day is read-only, today points to the Today tab, and a future day is
+/// an editable plan. Wide windows place detail beside the calendar; narrow
+/// windows place it below.
 struct TaskHistoryView: View {
     let history: TaskHistoryState
     let isWide: Bool
     var calendarWidth: CGFloat = 260
     var state: DailyNotesState? = nil
+    var onOpenToday: () -> Void = {}
+    var plannedComposerRequest: UUID? = nil
 
     var body: some View {
         // Changing layout must not replace day detail and discard a pending
@@ -26,6 +29,23 @@ struct TaskHistoryView: View {
                 .fill(.quaternary)
                 .frame(width: isWide ? 1 : nil, height: isWide ? nil : 1)
                 .accessibilityHidden(true)
+            dayDetail
+        }
+    }
+
+    @ViewBuilder
+    private var dayDetail: some View {
+        switch history.selectedMode {
+        case .future:
+            if let planned = history.plannedDay {
+                PlannedDayView(planned: planned, onOpenToday: onOpenToday,
+                               composerRequest: plannedComposerRequest)
+            } else {
+                HistoryDayDetailView(history: history, state: state, isWideLayout: isWide)
+            }
+        case .today:
+            DaysTodaySummaryView(history: history, onOpenToday: onOpenToday)
+        case .past, nil:
             HistoryDayDetailView(history: history, state: state, isWideLayout: isWide)
         }
     }
@@ -34,7 +54,7 @@ struct TaskHistoryView: View {
         VStack(alignment: .leading, spacing: 12) {
             monthControls
             TaskHistoryCalendarView(history: history)
-            Text("• Has tasks · Today: \(history.today.label("MMM d"))")
+            Text("• Has tasks · ○ Planned · Today: \(history.today.label("MMM d"))")
                 .font(.system(size: 11, design: .monospaced))
                 .foregroundStyle(.secondary)
             Button("This month") { try? history.thisMonth() }

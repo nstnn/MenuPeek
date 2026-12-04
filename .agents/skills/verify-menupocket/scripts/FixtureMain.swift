@@ -6,7 +6,7 @@ import Foundation
 // Quick Add panel against isolated storage:
 //   --data DIR             fixture.sqlite, day-offset, and the fail-open flag live here
 //   --defaults-suite NAME  every preference, category choice, and onboarding marker
-//   --seed empty|basic|category-reordering|calendar (only on a new database)
+//   --seed empty|basic|category-reordering|calendar|days (only on a new database)
 //   --now ISO8601          optional fixed instant (default: the real clock)
 //   --tz IDENTIFIER        optional time zone (default: the Mac's)
 // System boundaries are faked: login items always report disabled, and the
@@ -142,6 +142,23 @@ private func seedCalendar(_ repository: SQLiteNoteRepository, day: NoteDay) thro
     try add("Wind down", 6, "23:45", "24:00")
 }
 
+/// `basic` plus planned future tasks for Days: one task tomorrow and two
+/// (General and Work) four days from today, so both planned markers and the
+/// planned-day detail are visible in the month Days opens on or the next.
+private func seedDays(_ repository: SQLiteNoteRepository, day: NoteDay) throws {
+    try seedBasic(repository, day: day)
+    let today = try GregorianDay(key: day.keys().today)
+    let now = day.now()
+    let work = try repository.categories().first { $0.name == "Work" }
+    func add(_ offset: Int, _ text: String, _ category: TaskCategory? = nil) throws {
+        try repository.add(Note(id: UUID(), text: text, dayKey: try today.adding(days: offset).key,
+                                createdAt: now, completedAt: nil, categoryID: category?.id))
+    }
+    try add(1, "Pick up dry cleaning")
+    try add(4, "Renew passport photos")
+    try add(4, "Quarterly review prep", work)
+}
+
 @main struct FixtureMain {
     @MainActor static func main() throws {
         let options = Options(arguments: CommandLine.arguments)
@@ -174,6 +191,7 @@ private func seedCalendar(_ repository: SQLiteNoteRepository, day: NoteDay) thro
             if isNew, options.seed == "basic" { try seedBasic(repository, day: day) }
             if isNew, options.seed == "category-reordering" { try seedCategoryReordering(repository, day: day) }
             if isNew, options.seed == "calendar" { try seedCalendar(repository, day: day) }
+            if isNew, options.seed == "days" { try seedDays(repository, day: day) }
         }
         log("database \(database.path) new=\(isNew) seed=\(isNew ? options.seed : "kept") today=\(day.keys().today)")
 

@@ -3744,6 +3744,86 @@ final class DailyNotesStateTests: XCTestCase {
         }
     }
 
+    func testTodayAndLaterTasksMoveToFutureDaysAndPlannedDayEditsThem() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("DaysPlanning-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("notes.sqlite")
+        var current = instant("2026-12-04T12:00:00-05:00")
+        let today = Note(id: UUID(), text: "Reply to landlord", dayKey: "2026-12-04",
+                         createdAt: instant("2026-12-04T09:00:00-05:00"), completedAt: nil)
+        let later = LaterTask(id: UUID(), text: "Book dentist", createdAt: Date(timeIntervalSince1970: 1),
+                              completedAt: nil, categoryID: nil)
+        do {
+            let store = try SQLiteNoteRepository(databaseURL: url)
+            try store.add(today)
+            try store.addLater(later)
+        }
+        let noteDay = makeDay(now: { current })
+        let state = DailyNotesState(repositoryFactory: { try SQLiteNoteRepository(databaseURL: url) },
+                                   day: noteDay, notificationCenter: NotificationCenter(),
+                                   workspaceNotificationCenter: NotificationCenter(),
+                                   categoryPreferences: isolatedCategoryPreferences())
+        defer { state.stopForTermination() }
+        state.startup()
+        let tomorrow = try GregorianDay(key: "2026-12-05")
+        let nextWeek = try GregorianDay(key: "2026-12-08")
+        XCTAssertEqual(state.earliestPlanningDay(), tomorrow)
+
+        // Today cannot be a destination; a future day can.
+        XCTAssertFalse(state.moveTodayToDay(id: today.id, destination: try GregorianDay(key: "2026-12-04")))
+        XCTAssertEqual(state.taskIssue, .moveToDay)
+        XCTAssertTrue(state.moveTodayToDay(id: today.id, destination: tomorrow))
+        XCTAssertEqual(state.availableProgress, NoteProgress(completed: 0, total: 0))
+        XCTAssertNil(state.taskIssue)
+        XCTAssertTrue(state.scheduleLater(id: later.id, destination: nextWeek))
+        XCTAssertEqual(state.availableLaterTasks, [])
+
+        let planned = state.makePlannedDayState(for: nextWeek)
+        planned.load()
+        XCTAssertEqual(planned.notes.map(\.text), ["Book dentist"])
+        planned.draft = "  Quarterly review prep  "
+        XCTAssertTrue(planned.addDraft())
+        XCTAssertEqual(planned.notes.map(\.text), ["Book dentist", "Quarterly review prep"])
+        let added = try XCTUnwrap(planned.notes.last)
+        planned.beginEditing(id: added.id)
+        XCTAssertTrue(planned.isBusy)
+        planned.editDraft = "Review prep"
+        XCTAssertTrue(planned.saveEdit())
+        let moves = try XCTUnwrap(planned.menuMoves(for: added.id))
+        XCTAssertTrue(planned.move(try XCTUnwrap(moves.moveUp)))
+        XCTAssertEqual(planned.notes.map(\.text), ["Review prep", "Book dentist"])
+        XCTAssertTrue(planned.moveToToday(id: added.id))
+        XCTAssertEqual(state.notes.map(\.text), ["Review prep"])
+        XCTAssertEqual(planned.notice, "Moved task to Today.")
+        XCTAssertTrue(planned.moveToLater(id: later.id))
+        XCTAssertEqual(state.laterTasks.map(\.id), [later.id])
+        XCTAssertEqual(planned.notes, [])
+
+        let tomorrowPlan = state.makePlannedDayState(for: tomorrow)
+        tomorrowPlan.load()
+        XCTAssertEqual(tomorrowPlan.notes.map(\.id), [today.id])
+        tomorrowPlan.requestDeletion(id: today.id)
+        XCTAssertTrue(tomorrowPlan.isBusy)
+        tomorrowPlan.cancelDeletion()
+        tomorrowPlan.beginEditing(id: today.id)
+        tomorrowPlan.editDraft = "Changed after midnight"
+
+        // At midnight the planned day becomes Today: its tasks show in Today,
+        // and a save from Days is refused with the draft kept.
+        current = instant("2026-12-05T00:30:00-05:00")
+        state.refresh()
+        XCTAssertEqual(state.notes.map(\.id), [today.id])
+        XCTAssertFalse(tomorrowPlan.saveEdit())
+        XCTAssertEqual(tomorrowPlan.taskIssue, .dayPassed)
+        XCTAssertEqual(tomorrowPlan.editDraft, "Changed after midnight")
+
+        let reopened = try SQLiteNoteRepository(databaseURL: url)
+        XCTAssertEqual(try reopened.notes(for: "2026-12-05").map(\.text), ["Reply to landlord"])
+        XCTAssertEqual(try reopened.notes(for: "2026-12-04").map(\.text), ["Review prep"])
+        XCTAssertEqual(try reopened.notes(for: "2026-12-08"), [])
+    }
+
     func testMoveTodayToLaterAppendsToLaterAndPreservesFields() throws {
         let work = try TaskCategory(name: "Work", creationOrder: 0)
         let source = Note(id: UUID(), text: "Push to Later", dayKey: "2026-09-27",

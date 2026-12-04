@@ -8,6 +8,8 @@ enum TaskActionSelection {
     case delete
     case moveToToday
     case moveToLater
+    case moveToTomorrow
+    case moveToDate
     case move(TaskMoveRequest)
     case category(UUID?)
 }

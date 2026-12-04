@@ -114,7 +114,7 @@ struct SettingsView: View {
                                     .foregroundStyle(.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
                                 shortcutGroup("Keyboard navigation", shortcuts: SettingsShortcut.navigation)
-                                shortcutGroup("History", shortcuts: SettingsShortcut.history)
+                                shortcutGroup("Days", shortcuts: SettingsShortcut.history)
                                 shortcutGroup("Category manager", shortcuts: SettingsShortcut.categories)
                                 shortcutGroup("Text editing", shortcuts: SettingsShortcut.textEditing)
                                 shortcutGroup("Window zoom", shortcuts: SettingsShortcut.zoom)
@@ -280,7 +280,7 @@ private struct SettingsShortcut {
     }
 
     static let appCommands: [Self] = [
-        .init("Add task", ["⌘", "N"], "Command-N", note: "In the selected list; Today when browsing History."),
+        .init("Add task", ["⌘", "N"], "Command-N", note: "In the selected list, or the selected future day in Days; otherwise Today."),
         .init("Show Today", ["⌘", "1"], "Command-1"),
         .init("Show Later", ["⌘", "2"], "Command-2"),
         .init("Open Settings", ["⌘", ","], "Command-comma"),

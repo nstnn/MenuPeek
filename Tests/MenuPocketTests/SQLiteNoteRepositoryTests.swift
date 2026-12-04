@@ -2260,6 +2260,97 @@ extension SQLiteNoteRepositoryTests {
     private static let validBlock =
         "('00000000-0000-0000-0000-0000000000C1', 'Deep work 📝', '2026-11-16', 540, 600, 100.5)"
 
+    func testMoveTaskToDayAppendsToDestinationKeepsFieldsAndSurvivesReopen() throws {
+        let store = try SQLiteNoteRepository(databaseURL: databaseURL)
+        let work = try store.createCategory(name: "Work")
+        let planned = note("Already planned", day: "2026-12-08", createdAt: 1)
+        let source = note("Move me", day: "2026-12-04", createdAt: 10, categoryID: work.id)
+        let stay = note("Stay", day: "2026-12-04", createdAt: 20)
+        try store.add(planned)
+        try store.add(source)
+        try store.add(stay)
+
+        let moved = try store.moveTaskToDay(id: source.id, from: "2026-12-04", to: "2026-12-08")
+        XCTAssertEqual(moved, Note(id: source.id, text: source.text, dayKey: "2026-12-08",
+                                   createdAt: source.createdAt, completedAt: nil, categoryID: work.id))
+        XCTAssertEqual(try store.notes(for: "2026-12-04"), [stay])
+        XCTAssertEqual(try store.notes(for: "2026-12-08"), [planned, moved])
+
+        let reopened = try SQLiteNoteRepository(databaseURL: databaseURL)
+        XCTAssertEqual(try reopened.notes(for: "2026-12-08"), [planned, moved])
+        // A planned task can come back to an earlier day, still at the end.
+        let back = try reopened.moveTaskToDay(id: source.id, from: "2026-12-08", to: "2026-12-04")
+        XCTAssertEqual(back.id, source.id)
+        XCTAssertEqual(try reopened.notes(for: "2026-12-04"), [stay, back])
+        XCTAssertEqual(try reopened.notes(for: "2026-12-08"), [planned])
+    }
+
+    func testMoveTaskToDayRejectsInvalidSourcesWithoutChangingEitherDay() throws {
+        let store = try SQLiteNoteRepository(databaseURL: databaseURL)
+        let today = "2026-12-04"
+        let target = "2026-12-05"
+        let open = note("Open", day: today, createdAt: 1)
+        let done = note("Done", day: today, createdAt: 2, completedAt: Date(timeIntervalSince1970: 3))
+        let past = note("Past", day: "2026-12-03", createdAt: 4)
+        try store.add(open)
+        try store.add(done)
+        try store.add(past)
+        _ = try store.continueTasks([past], to: today, at: Date(timeIntervalSince1970: 5))
+        let continued = try XCTUnwrap(store.notes(for: "2026-12-03").first)
+        let todayBefore = try store.notes(for: today)
+
+        let missingID = UUID()
+        XCTAssertThrowsError(try store.moveTaskToDay(id: missingID, from: today, to: target)) {
+            XCTAssertEqual($0 as? TaskDayMoveError, .notFound(missingID))
+        }
+        XCTAssertThrowsError(try store.moveTaskToDay(id: open.id, from: "2026-12-01", to: target)) {
+            XCTAssertEqual($0 as? TaskDayMoveError, .wrongSourceDay(open.id))
+        }
+        XCTAssertThrowsError(try store.moveTaskToDay(id: done.id, from: today, to: target)) {
+            XCTAssertEqual($0 as? TaskDayMoveError, .alreadyCompleted(done.id))
+        }
+        XCTAssertThrowsError(try store.moveTaskToDay(id: continued.id, from: "2026-12-03", to: target)) {
+            XCTAssertEqual($0 as? TaskDayMoveError, .continued(continued.id))
+        }
+        XCTAssertThrowsError(try store.moveTaskToDay(id: open.id, from: today, to: today)) {
+            XCTAssertEqual($0 as? TaskDayMoveError, .sameDay)
+        }
+        XCTAssertEqual(try store.notes(for: today), todayBefore)
+        XCTAssertEqual(try store.notes(for: target), [])
+        XCTAssertEqual(try store.notes(for: "2026-12-03"), [continued])
+    }
+
+    func testFutureDayKeysWorkForDailyAndLaterOperations() throws {
+        let store = try SQLiteNoteRepository(databaseURL: databaseURL)
+        let future = "2027-01-15"
+        let first = note("First", day: future, createdAt: 1)
+        let second = note("Second", day: future, createdAt: 2)
+        try store.add(first)
+        try store.add(second)
+        try store.update(id: first.id, text: "First edited", categoryID: nil)
+
+        let outcome = try store.moveTask(TaskMoveRequest(taskID: second.id, expectedDayKey: future,
+                                                         expectedSourceGroup: .general, destinationGroup: .general,
+                                                         placement: .before(first.id)))
+        guard case .changed = outcome else { return XCTFail("Expected a saved reorder, got \(outcome)") }
+        XCTAssertEqual(try store.notes(for: future).map(\.text), ["Second", "First edited"])
+
+        let summaries = try store.daySummaries(in: .month(containing: GregorianDay(key: future)))
+        XCTAssertEqual(summaries.map(\.dayKey), [future])
+        XCTAssertEqual(try store.historyDaySnapshot(for: future).notes.map(\.text), ["Second", "First edited"])
+
+        let scheduled = later("Schedule me", createdAt: 3)
+        try store.addLater(scheduled)
+        let planned = try store.moveLaterToToday(id: scheduled.id, dayKey: future)
+        XCTAssertEqual(planned.dayKey, future)
+        XCTAssertEqual(try store.laterTasks(), [])
+        let backToLater = try store.moveTodayToLater(id: planned.id, dayKey: future)
+        XCTAssertEqual(backToLater.id, scheduled.id)
+
+        try store.delete(id: second.id)
+        XCTAssertEqual(try store.notes(for: future).map(\.text), ["First edited"])
+    }
+
     func testFreshStoreReachesVersionSixWithEmptyConstrainedScheduleTable() throws {
         do { _ = try SQLiteNoteRepository(databaseURL: databaseURL) }
         XCTAssertEqual(try schemaVersion(), 6)

@@ -38,6 +38,21 @@ enum TodayToLaterError: Error, Equatable {
     case unsupported
 }
 
+enum TaskDayMoveError: Error, Equatable {
+    /// No saved daily task has this ID.
+    case notFound(UUID)
+    /// The task is no longer assigned to the expected source day.
+    case wrongSourceDay(UUID)
+    /// Only unfinished tasks can move between days.
+    case alreadyCompleted(UUID)
+    /// A continued historical attempt stays on its day.
+    case continued(UUID)
+    /// The source and destination are the same day.
+    case sameDay
+    /// The repository does not implement this move. Nothing was written.
+    case unsupported
+}
+
 /// All mutations either persist fully or throw, including writes for a missing
 /// ID. Callers should publish changed notes only after successful persistence.
 protocol NoteRepository {
@@ -108,9 +123,19 @@ protocol NoteRepository {
     /// creation instant, and returns the saved Later task. Throws
     /// `TodayToLaterError` without changing either list.
     func moveTodayToLater(id: UUID, dayKey: String) throws -> LaterTask
+    /// Atomically reassigns one unfinished, uncontinued task of `sourceDayKey`
+    /// to the end of `destinationDayKey`'s order, keeping its ID, text,
+    /// category, and creation instant, and returns the saved task. Callers
+    /// decide which destination days are allowed. Throws `TaskDayMoveError`
+    /// without changing either day.
+    func moveTaskToDay(id: UUID, from sourceDayKey: String, to destinationDayKey: String) throws -> Note
 }
 
 extension NoteRepository {
+    func moveTaskToDay(id: UUID, from sourceDayKey: String, to destinationDayKey: String) throws -> Note {
+        throw TaskDayMoveError.unsupported
+    }
+
     func moveTodayToLater(id: UUID, dayKey: String) throws -> LaterTask {
         throw TodayToLaterError.unsupported
     }

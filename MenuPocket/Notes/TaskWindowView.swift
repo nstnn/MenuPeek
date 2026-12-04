@@ -83,6 +83,9 @@ struct TaskWindowView: View {
     @State private var moveNoticeID = UUID()
     /// The list whose transfer notice is showing; nil hides it.
     @State private var moveNoticeDestination: TaskListDestination?
+    /// The notice text for a move to a day; nil uses the Today/Later wording.
+    @State private var moveNoticeText: String?
+    @State private var dayPickerRequest: DayPickerRequest?
     @FocusState private var focusedControl: FocusControl?
     @State private var keyboardFocus = KeyboardFocusVisibility.shared
     @Environment(\.colorScheme) private var colorScheme
@@ -96,6 +99,16 @@ struct TaskWindowView: View {
     // Split so older Swift type checkers can check each piece in reasonable time.
     var body: some View {
         observingMovement(observeWindow(taskWindow))
+            .sheet(item: $dayPickerRequest) { request in
+                if let earliest = state.earliestPlanningDay() {
+                    DayPickerSheet(request: request, earliest: earliest,
+                                   onChoose: { day in
+                                       dayPickerRequest = nil
+                                       moveToDay(request.taskID, day)
+                                   },
+                                   onCancel: { dayPickerRequest = nil })
+                }
+            }
     }
 
     private var taskWindow: some View {
@@ -136,7 +149,7 @@ struct TaskWindowView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     if hasComposer { composer }
                     if hasMoveNotice {
-                        Text(isLater ? "Moved task to Today." : "Moved task to Later.")
+                        Text(moveNoticeText ?? (isLater ? "Moved task to Today." : "Moved task to Later."))
                             .font(.callout.monospaced())
                             .accessibilityIdentifier(identifier("todayMoveNotice", "laterMoveNotice"))
                     }
@@ -449,6 +462,8 @@ struct TaskWindowView: View {
         case .move: "Could not move task. Try again."
         case .moveToToday: "Could not move task to Today. Try again."
         case .moveToLater: "Could not move task to Later. Try again."
+        case .moveToDay: "Could not move task to that day. Try again."
+        case .schedule: "Could not schedule task. Try again."
         default: nil
         }
     }
@@ -590,7 +605,7 @@ struct TaskWindowView: View {
 
     private var historyButton: some View {
         Button { openHistory(.calendar) } label: {
-            Label("History", systemImage: "clock.arrow.circlepath")
+            Label("Days", systemImage: "calendar.day.timeline.left")
         }
         .focusable()
         .keyboardFocusAppearance()
@@ -601,8 +616,8 @@ struct TaskWindowView: View {
         }
         .disabled(!canOpenHistory)
         .foregroundStyle(presentation.isShowingHistory ? daybookAccent : Color.secondary)
-        .help("View task history")
-        .accessibilityLabel("View task history")
+        .help("Plan and review days")
+        .accessibilityLabel("Open Days")
         .accessibilityIdentifier("taskHistoryEntry")
     }
 
@@ -974,6 +989,12 @@ struct TaskWindowView: View {
                             onEdit: { beginEditing(note.id) }, onDelete: { requestDeletion(note.id) },
                             onMoveToToday: isLater && !note.isCompleted ? { moveToToday(note.id) } : nil,
                             onMoveToLater: !isLater && !note.isCompleted && note.continuedOn == nil ? { moveToLater(note.id) } : nil,
+                            onMoveToTomorrow: !note.isCompleted && note.continuedOn == nil ? { moveToTomorrow(note.id) } : nil,
+                            onMoveToDate: !note.isCompleted && note.continuedOn == nil ? {
+                                dayPickerRequest = DayPickerRequest(taskID: note.id, taskText: note.text,
+                                                                    source: isLater ? .later : .today)
+                            } : nil,
+                            schedulesFromLater: isLater,
                             moves: { isLater ? nil : presentation.menuMoves(for: note.id, state: state) },
                             onMove: moveFromMenu)
             .focused($focusedControl, equals: .actions(note.id))
@@ -1121,7 +1142,28 @@ struct TaskWindowView: View {
               let group = groups.first(where: { $0.notes.contains { $0.id == id } }) else { return }
         rowActionOrigin = (id, group.id)
         if state.moveLaterToToday(id: id) {
+            moveNoticeText = nil
             moveNoticeDestination = .later
+            moveNoticeID = UUID()
+            restoreRowFocus(id, fallbackGroup: group.id)
+        }
+    }
+
+    private func moveToTomorrow(_ id: UUID) {
+        guard let tomorrow = state.earliestPlanningDay() else { return }
+        moveToDay(id, tomorrow)
+    }
+
+    /// Today rows move to a day after today; Later rows are scheduled onto one.
+    private func moveToDay(_ id: UUID, _ day: GregorianDay) {
+        guard canUseRowActions,
+              let group = groups.first(where: { $0.notes.contains { $0.id == id } }) else { return }
+        rowActionOrigin = (id, group.id)
+        let moved = isLater ? state.scheduleLater(id: id, destination: day)
+                            : state.moveTodayToDay(id: id, destination: day)
+        if moved {
+            moveNoticeText = isLater ? "Scheduled for \(day.plannedLabel)." : "Moved task to \(day.plannedLabel)."
+            moveNoticeDestination = destination
             moveNoticeID = UUID()
             restoreRowFocus(id, fallbackGroup: group.id)
         }
@@ -1132,6 +1174,7 @@ struct TaskWindowView: View {
               let group = groups.first(where: { $0.notes.contains { $0.id == id } }) else { return }
         rowActionOrigin = (id, group.id)
         if state.moveTodayToLater(id: id) {
+            moveNoticeText = nil
             moveNoticeDestination = .today
             moveNoticeID = UUID()
             restoreRowFocus(id, fallbackGroup: group.id)
@@ -1313,6 +1356,10 @@ private struct TaskActionsMenu: View {
     let onDelete: () -> Void
     var onMoveToToday: (() -> Void)? = nil
     var onMoveToLater: (() -> Void)? = nil
+    var onMoveToTomorrow: (() -> Void)? = nil
+    var onMoveToDate: (() -> Void)? = nil
+    /// Later rows say Schedule; Today rows say Move to.
+    var schedulesFromLater = false
     /// Read when the popover opens, so entries reflect the current saved order.
     /// Nil omits the Today movement items.
     var moves: () -> TaskWindowPresentation.MenuMoves? = { nil }
@@ -1374,6 +1421,8 @@ private struct TaskActionsMenu: View {
             switch selection {
             case .moveToToday: DispatchQueue.main.async { onMoveToToday?() }
             case .moveToLater: DispatchQueue.main.async { onMoveToLater?() }
+            case .moveToTomorrow: DispatchQueue.main.async { onMoveToTomorrow?() }
+            case .moveToDate: DispatchQueue.main.async { onMoveToDate?() }
             case .edit: DispatchQueue.main.async { onEdit() }
             case .delete: DispatchQueue.main.async { onDelete() }
             case let .move(request): DispatchQueue.main.async { onMove(request) }
@@ -1387,11 +1436,23 @@ private struct TaskActionsMenu: View {
         if onMoveToToday != nil {
             rows.append(.item(.init(id: "moveToToday", title: "Move to Today", accessibilityLabel: "Move to Today",
                                     symbol: "sun.max", selection: .moveToToday)))
-            rows.append(.separator("today"))
+            if onMoveToTomorrow == nil && onMoveToDate == nil { rows.append(.separator("today")) }
         }
         if onMoveToLater != nil {
             rows.append(.item(.init(id: "moveToLater", title: "Move to Later", accessibilityLabel: "Move to Later",
                                     symbol: "tray", selection: .moveToLater)))
+        }
+        if onMoveToTomorrow != nil {
+            let title = schedulesFromLater ? "Schedule for Tomorrow" : "Move to Tomorrow"
+            rows.append(.item(.init(id: "moveToTomorrow", title: title, accessibilityLabel: title,
+                                    symbol: "sunrise", selection: .moveToTomorrow)))
+        }
+        if onMoveToDate != nil {
+            let title = schedulesFromLater ? "Schedule…" : "Move to Date…"
+            rows.append(.item(.init(id: "moveToDate", title: title, accessibilityLabel: title,
+                                    symbol: "calendar", selection: .moveToDate)))
+        }
+        if onMoveToLater != nil || onMoveToTomorrow != nil || onMoveToDate != nil {
             rows.append(.separator("later"))
         }
         rows.append(.item(.init(id: "edit", title: "Edit", accessibilityLabel: "Edit",

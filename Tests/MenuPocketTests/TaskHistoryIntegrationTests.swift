@@ -295,7 +295,9 @@ final class TaskHistoryIntegrationTests: XCTestCase {
         // Read-only journey: calendar entry → months → detail filters → Unfinished → back.
         XCTAssertTrue(presentation.showHistory(state: daily))
         let history = try XCTUnwrap(presentation.historyState)
-        XCTAssertEqual(history.selectedDay?.key, "2026-10-05")
+        // Days opens on tomorrow, the first day that can be planned.
+        XCTAssertEqual(history.selectedDay?.key, "2026-10-07")
+        XCTAssertEqual(history.selectedMode, .future)
         var grid = try monthGrid(history)
         XCTAssertEqual(cell(grid, "2026-10-01")?.countText, "0/0")
         XCTAssertEqual(cell(grid, "2026-10-05")?.countText, "1/3")
@@ -304,7 +306,8 @@ final class TaskHistoryIntegrationTests: XCTestCase {
         XCTAssertEqual(cell(grid, "2026-10-09")?.countText, "0/1")
         XCTAssertEqual(cell(grid, "2026-10-09")?.isSelectable, true)
         XCTAssertEqual(cell(grid, "2026-10-10")?.countText, "—")
-        XCTAssertEqual(cell(grid, "2026-10-10")?.isSelectable, false)
+        XCTAssertEqual(cell(grid, "2026-10-10")?.isSelectable, true)
+        XCTAssertEqual(cell(grid, "2026-10-09")?.isPlanned, true)
         try assertEveryCellMatchesDetail(history)
         for (month, keys) in [("2026-09-01", ["2026-09-30"]), ("2026-01-01", ["2026-01-01"]),
                               ("2025-12-01", ["2025-12-31"]), ("2024-02-01", ["2024-02-29"])] {
@@ -509,7 +512,7 @@ final class TaskHistoryIntegrationTests: XCTestCase {
         let filter = history.filter
         let summaries = history.monthSummaries
         let grid = try monthGrid(history)
-        for case let .day(day) in grid.cells where day.isSelectable {
+        for case let .day(day) in grid.cells where day.isSelectable && day.availability != .notYet {
             for filter in [HistoryTaskFilter.all, .unfinished, .completed] {
                 try history.select(day.day, filter: filter)
                 XCTAssertEqual(history.progress, day.availability.progress, day.id, file: file, line: line)

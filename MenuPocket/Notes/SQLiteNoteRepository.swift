@@ -763,6 +763,62 @@ final class SQLiteNoteRepository: NoteRepository {
         }
     }
 
+    func moveTaskToDay(id: UUID, from sourceDayKey: String, to destinationDayKey: String) throws -> Note {
+        guard sourceDayKey != destinationDayKey else { throw TaskDayMoveError.sameDay }
+        return try transaction {
+            let readStatement = try prepare(
+                "SELECT text, day_key, created_at, completed_at, category_id, continued_on FROM notes WHERE id = ?"
+            )
+            defer { sqlite3_finalize(readStatement) }
+            try bind(id.uuidString, at: 1, to: readStatement)
+            let step = sqlite3_step(readStatement)
+            if step == SQLITE_DONE {
+                throw TaskDayMoveError.notFound(id)
+            }
+            try check(step, expected: SQLITE_ROW, operation: "read daily task for day move")
+            guard try self.text(at: 1, from: readStatement) == sourceDayKey else {
+                throw TaskDayMoveError.wrongSourceDay(id)
+            }
+            guard let createdAt = try instant(at: 2, from: readStatement) else {
+                throw SQLiteNoteStoreError.invalidNoteRow
+            }
+            if sqlite3_column_type(readStatement, 3) != SQLITE_NULL {
+                throw TaskDayMoveError.alreadyCompleted(id)
+            }
+            if sqlite3_column_type(readStatement, 5) != SQLITE_NULL {
+                throw TaskDayMoveError.continued(id)
+            }
+            let text = try self.text(at: 0, from: readStatement)
+            let categoryID: UUID?
+            if sqlite3_column_type(readStatement, 4) == SQLITE_NULL {
+                categoryID = nil
+            } else {
+                guard let catUUID = UUID(uuidString: try self.text(at: 4, from: readStatement)) else {
+                    throw SQLiteNoteStoreError.invalidNoteRow
+                }
+                _ = try requireCategory(catUUID)
+                categoryID = catUUID
+            }
+
+            // Like Add, the moved task appends to the destination day's saved order.
+            // The source day keeps a gap, as deletion does.
+            let order = try nextDailyOrder(for: destinationDayKey)
+            let updateStatement = try prepare(
+                "UPDATE notes SET day_key = ?, display_order = ? WHERE id = ? AND day_key = ?"
+            )
+            defer { sqlite3_finalize(updateStatement) }
+            try bind(destinationDayKey, at: 1, to: updateStatement)
+            try check(sqlite3_bind_int64(updateStatement, 2, order), operation: "bind display_order")
+            try bind(id.uuidString, at: 3, to: updateStatement)
+            try bind(sourceDayKey, at: 4, to: updateStatement)
+            try executeWrite(updateStatement, id: id, operation: "move daily task to another day",
+                             notFound: TaskDayMoveError.notFound(id))
+
+            return Note(id: id, text: text, dayKey: destinationDayKey, createdAt: createdAt,
+                        completedAt: nil, categoryID: categoryID)
+        }
+    }
+
     /// The first SELECT establishes the snapshot shared by all required reads.
     /// Unlike mutation transactions, this does not reserve the writer lock.
     private func readTransaction<Result>(_ body: () throws -> Result) throws -> Result {
