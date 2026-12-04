@@ -1,10 +1,10 @@
 # Later list
 
-The Later tab holds undated tasks with only text and an optional category. Its main pane shows `N tasks remaining` and groups undated tasks by category. The persistent left rail retains today’s date, explicitly labeled Today progress, Calendar, History, Categories and Settings at the same positions as Today. An unfinished Later task can be moved to Today, and an unfinished Today task can be moved to Later (see [Today tasks](today-tasks.md)). Later-only changes never change the menu bar count; Move to Today raises Today's total by one.
+The Later tab holds undated tasks with only text and an optional category. Its main pane shows `N tasks remaining` and groups undated tasks by category. The persistent left rail retains today’s date, explicitly labeled Today progress, Calendar, Days, Categories and Settings at the same positions as Today. An unfinished Later task can be moved to Today, and an unfinished Today task can be moved to Later (see [Today tasks](today-tasks.md)). Later-only changes never change the menu bar count; Move to Today raises Today's total by one.
 
 ## Sub-features
 
-- `later-switch` selects Later from the Daybook rail (also available while History, Categories, or Settings is shown), Command-2, or View > Later, and returns with Command-1.
+- `later-switch` selects Later from the Daybook rail (also available while Days, Categories, or Settings is shown), Command-2, or View > Later, and returns with Command-1.
 - `later-add` adds a Later task with its own draft and category choice.
 - `later-complete-edit-delete` works as in Today, inside Later.
 - `later-move-today` moves an unfinished task to the end of Today, keeps its text and category, and shows `Moved task to Today.`
@@ -39,3 +39,5 @@ Preconditions:
 - Each tab keeps its own draft (in memory only, never in defaults) and its own remembered category. Later's keys in `defaults.plist` are `local.menupocket.app.taskCategories.later.lastUsedCategoryID` (written only after a successful add with a custom category; absent for General) and `…later.collapsedGroupIDs`. Check the Later keys, not the Today ones.
 - Later's recovery notice needs a lost edit target: the UI blocks category removal and day changes do not touch Later edits, so it appears only when a refresh no longer finds the edited row (for example after removing that `later_tasks` row from the run's own database while the fixture is stopped). Hosted tests cover its Dismiss behavior; record the native check as Not tested when it was not set up.
 - After Move to Today, the moved row belongs to Today's group for its category. Look for it with `press id=todayTab`, not in Later.
+
+- **Schedule.** An unfinished Later row's actions popover lists Schedule for Tomorrow and Schedule… after Move to Today; the task leaves Later for that day. See [Planned days](history.md#planned-days-recipe).

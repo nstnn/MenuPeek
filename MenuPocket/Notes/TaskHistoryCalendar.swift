@@ -90,10 +90,12 @@ struct HistoryCalendarDay: Equatable, Identifiable {
 
     var id: String { day.key }
 
-    /// Past/today days open the read-only detail even when the month read failed,
-    /// because detail has its own read. A future day is selectable only when the
-    /// loaded month shows saved rows; it never offers a composer.
-    var isSelectable: Bool { !isFuture || (availability.progress?.total ?? 0) > 0 }
+    /// Every day opens its detail, even when the month read failed, because the
+    /// detail has its own read. Future days open the editable planned day.
+    var isSelectable: Bool { true }
+
+    /// A future day that already holds planned tasks.
+    var isPlanned: Bool { isFuture && (availability.progress?.total ?? 0) > 0 }
 
     var countText: String {
         switch availability {
@@ -106,9 +108,10 @@ struct HistoryCalendarDay: Equatable, Identifiable {
     /// Spoken status; counts never rely on color.
     var statusText: String {
         switch availability {
+        case let .available(summary) where isFuture && summary.progress.total > 0: "\(summary.progress.total) planned"
         case let .available(summary) where summary.progress.total == 0: "No tasks"
         case let .available(summary): "\(summary.progress.completed) of \(summary.progress.total) complete"
-        case .notYet: "Not yet"
+        case .notYet: "No tasks planned"
         case .unavailable: "Unavailable"
         }
     }

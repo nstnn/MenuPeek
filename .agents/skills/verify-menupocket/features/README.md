@@ -37,7 +37,7 @@ This directory is the maintained source for verifying what a MenuPocket user can
 - [Later list](./later-list.md): the undated Later tab, its remaining count, and Move to Today.
 - [Categories](./categories.md): Manage categories (create, rename, remove), the category picker, group collapse, and row Move To.
 - [Calendar](./calendar.md): the sidebar Calendar entry and route, the Day/Week/Month header with Previous/Today/Next, the Day and Week time grid (blocks, overlaps, Today marker, current-time line), the Month grid (block lines, `+N more`, opening a day), the block editor (create, edit, delete, validation, write failure), drag to create, resize and move (manual), persistence across relaunch, and Unavailable/Retry.
-- [History](./history.md): the calendar, day detail and filters, Unfinished from previous days, yesterday entry, and explicit Continue today.
+- [Days](./history.md): the month calendar of past, current and planned future days, read-only past detail and filters, the today summary, planned-day add/edit/delete/reorder and moves, Move to Tomorrow/Date… from Today, Schedule… from Later, Unfinished from previous days, yesterday entry, and explicit Continue today.
 - [Menu bar count and glance](./menu-bar.md): the status item's saved progress, click to Today, the right-click quick look, and Unavailable/Retry.
 - [Task window zoom](./window-zoom.md): View > Zoom In (⌘+ / ⌘=), Zoom Out (⌘−), Actual Size (⌘0), the saved zoom, and the window's raised minimum.
 - [Settings and Quick Add](./settings-quick-add.md): the Settings pane, Theme, Open at Login (faked), the Quick Add switch, and the capture panel.

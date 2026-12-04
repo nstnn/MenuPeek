@@ -12,10 +12,10 @@ final class TaskHistoryStateTests: XCTestCase {
         try HistoryDaySnapshot(dayKey: key, notes: [], categories: [])
     }
 
-    func testYesterdayDefaultsAcrossMonthYearAndLeapBoundaries() throws {
+    func testTomorrowDefaultsAcrossMonthYearAndLeapBoundaries() throws {
         for (instant, expected, month) in [
-            ("2027-01-01T12:00:00Z", "2026-12-31", "2026-12-01"),
-            ("2024-03-01T12:00:00Z", "2024-02-29", "2024-02-01")
+            ("2026-12-31T12:00:00Z", "2027-01-01", "2027-01-01"),
+            ("2024-02-28T12:00:00Z", "2024-02-29", "2024-02-01")
         ] {
             let state = try TaskHistoryState(noteDay: clock(instant), readMonth: { _ in [] }, readDay: empty)
             XCTAssertEqual(state.selectedDay?.key, expected)
@@ -31,6 +31,7 @@ final class TaskHistoryStateTests: XCTestCase {
                      Note(id: UUID(), text: "second", dayKey: key, createdAt: date, completedAt: date)]
         var snapshot = try HistoryDaySnapshot(dayKey: key, notes: notes, categories: [])
         let state = try TaskHistoryState(noteDay: clock("2026-10-06T12:00:00Z"), readMonth: { _ in [] }, readDay: { _ in snapshot })
+        try state.select(day(key))
         state.setVisible(month: true, day: true)
         state.setFilter(.completed)
         XCTAssertEqual(state.progress, NoteProgress(completed: 1, total: 2))
@@ -109,53 +110,48 @@ final class TaskHistoryStateTests: XCTestCase {
         XCTAssertEqual(state.filter, .completed)
     }
 
-    func testMonthClampingFutureSavedDataRetryAndThisMonth() throws {
-        var summaries: [DayTaskSummary] = []
+    func testMonthClampingKeepsFutureDaysSelectableAndThisMonth() throws {
         var fail = false
-        let state = try TaskHistoryState(noteDay: clock("2026-01-01T12:00:00Z"), readMonth: { _ in
-            if fail { throw Failure.read }; return summaries
+        let state = try TaskHistoryState(noteDay: clock("2026-01-30T12:00:00Z"), readMonth: { _ in
+            if fail { throw Failure.read }; return []
         }, readDay: empty)
         state.setVisible(month: true, day: true)
+        XCTAssertEqual(state.selectedDay?.key, "2026-01-31")
+        XCTAssertEqual(state.selectedMode, .future)
         try state.changeMonth(containing: day("2025-02-01"))
         XCTAssertEqual(state.selectedDay?.key, "2025-02-28")
+        XCTAssertEqual(state.selectedMode, .past)
         fail = true
+        // A future day stays selected even when the month read fails.
         try state.changeMonth(containing: day("2026-02-01"))
-        XCTAssertNil(state.selectedDay)
-        XCTAssertNil(state.daySnapshot)
-        XCTAssertNil(state.detailMessage)
+        XCTAssertEqual(state.selectedDay?.key, "2026-02-28")
+        XCTAssertEqual(state.selectedMode, .future)
         fail = false
         state.retryMonth()
-        XCTAssertEqual(state.detailMessage, "Not yet")
-        summaries = [try DayTaskSummary(dayKey: "2026-02-28", progress: NoteProgress(completed: 0, total: 1))]
         try state.refresh(revision: 1)
         XCTAssertEqual(state.selectedDay?.key, "2026-02-28")
-        summaries = []
-        state.retryMonth()
-        XCTAssertNil(state.selectedDay)
-        XCTAssertNil(state.daySnapshot)
-        try state.refresh(revision: 2)
-        XCTAssertNil(state.selectedDay)
-        XCTAssertNil(state.daySnapshot)
+        XCTAssertEqual(state.daySnapshot?.dayKey, "2026-02-28")
         state.setFilter(.completed)
         try state.thisMonth()
-        XCTAssertEqual(state.selectedDay?.key, "2026-01-01")
+        XCTAssertEqual(state.selectedDay?.key, "2026-01-30")
+        XCTAssertEqual(state.selectedMode, .today)
         XCTAssertEqual(state.filter, .all)
     }
 
     func testMonthStepsCrossYearBoundariesAndLabelsKeepTheCivilDate() throws {
         var reads: [String] = []
-        let state = try TaskHistoryState(noteDay: clock("2026-01-31T12:00:00Z"), readMonth: {
+        let state = try TaskHistoryState(noteDay: clock("2026-01-30T12:00:00Z"), readMonth: {
             reads.append($0.start.key); return []
         }, readDay: empty)
         state.setVisible(month: true, day: true)
-        XCTAssertEqual(state.selectedDay?.key, "2026-01-30")
+        XCTAssertEqual(state.selectedDay?.key, "2026-01-31")
         try state.showPreviousMonth()
         XCTAssertEqual(state.month.start.key, "2025-12-01")
-        XCTAssertEqual(state.selectedDay?.key, "2025-12-30")
+        XCTAssertEqual(state.selectedDay?.key, "2025-12-31")
         try state.showNextMonth()
         try state.showNextMonth()
         XCTAssertEqual(state.month.start.key, "2026-02-01")
-        XCTAssertNil(state.selectedDay)
+        XCTAssertEqual(state.selectedDay?.key, "2026-02-28")
         XCTAssertEqual(reads, ["2026-01-01", "2025-12-01", "2026-01-01", "2026-02-01"])
         // Labels format the saved civil date, never an instant shifted by the device zone.
         let original = NSTimeZone.default
@@ -164,6 +160,33 @@ final class TaskHistoryStateTests: XCTestCase {
         XCTAssertEqual(try day("2024-02-29").label("EEEE, MMMM d, yyyy"), "Thursday, February 29, 2024")
         NSTimeZone.default = TimeZone(identifier: "Pacific/Pago_Pago")!
         XCTAssertEqual(try day("2026-12-31").label("MMMM yyyy"), "December 2026")
+    }
+
+    func testPlannedDayFollowsFutureSelectionAndBlocksChangesWhileBusy() throws {
+        let today = "2026-10-06"
+        let planned = Note(id: UUID(), text: "Planned", dayKey: "2026-10-08", createdAt: Date(), completedAt: nil)
+        let noteDay = clock("\(today)T12:00:00Z")
+        let state = try TaskHistoryState(noteDay: noteDay, readMonth: { _ in [] }, readDay: { key in
+            try HistoryDaySnapshot(dayKey: key, notes: key == planned.dayKey ? [planned] : [], categories: [])
+        }, makePlanned: { day in
+            PlannedDayState(day: day, noteDay: noteDay, readDay: { key in
+                try HistoryDaySnapshot(dayKey: key, notes: key == planned.dayKey ? [planned] : [], categories: [])
+            }, write: { _ in })
+        })
+        state.setVisible(month: true, day: true)
+        XCTAssertEqual(state.plannedDay?.day.key, "2026-10-07")
+        try state.select(day("2026-10-08"))
+        XCTAssertEqual(state.plannedDay?.notes, [planned])
+        state.plannedDay?.beginEditing(id: planned.id)
+        XCTAssertTrue(state.isPlannedDayBusy)
+        try state.select(day("2026-10-05"))
+        XCTAssertEqual(state.selectedDay?.key, "2026-10-08")
+        state.plannedDay?.cancelEditing()
+        try state.select(day(today))
+        XCTAssertNil(state.plannedDay)
+        XCTAssertEqual(state.selectedMode, .today)
+        try state.select(day("2026-10-05"))
+        XCTAssertEqual(state.selectedMode, .past)
     }
 
     func testDisclosureResetsForAnotherDayButSurvivesRefreshOfTheSameDay() throws {
@@ -200,6 +223,7 @@ final class TaskHistoryStateTests: XCTestCase {
         let progress = daily.availableProgress
         let savedDefaults = defaults.persistentDomain(forName: suite)
         let history = try TaskHistoryState(dailyState: daily, noteDay: noteDay)
+        try history.select(day(old.dayKey))
         history.setVisible(month: true, day: true)
         XCTAssertEqual(history.daySnapshot?.notes, [old])
         history.toggleDisclosure(.general)

@@ -349,7 +349,18 @@ final class TaskWindowPresentation {
 
     private func hasGuardedInteraction(state: DailyNotesState) -> Bool {
         state.editingNoteID != nil || state.editingLaterTaskID != nil ||
-            deletionTarget != nil || isManagingCategories || scheduleEditor != nil
+            deletionTarget != nil || isManagingCategories || scheduleEditor != nil ||
+            (historyState?.isPlannedDayBusy ?? false)
+    }
+
+    /// Command-N while a future day is selected in Days focuses that day's composer.
+    private(set) var plannedComposerRequest: UUID?
+
+    private var visiblePlannedDay: PlannedDayState? {
+        guard isWindowVisible, route == .history, !isShowingSettings, !isManagingCategories,
+              historyState?.selectedMode == .future, let planned = historyState?.plannedDay,
+              planned.isStillFuture, !planned.isBusy else { return nil }
+        return planned
     }
 
     /// Sidebar destinations remain available from an idle category pane.
@@ -358,7 +369,7 @@ final class TaskWindowPresentation {
     func canNavigate(state: DailyNotesState) -> Bool {
         !isTerminating && state.editingNoteID == nil && state.editingLaterTaskID == nil &&
             deletionTarget == nil && managerRenamingID == nil && categoryRemovalTarget == nil &&
-            scheduleEditor == nil
+            scheduleEditor == nil && !(historyState?.isPlannedDayBusy ?? false)
     }
 
     private func leaveAuxiliaryPane() {
@@ -500,6 +511,10 @@ final class TaskWindowPresentation {
 
     @discardableResult
     func requestNewTask(state: DailyNotesState) -> Bool {
+        if visiblePlannedDay != nil {
+            plannedComposerRequest = UUID()
+            return true
+        }
         guard canAddTask(state: state), showToday(state: state),
               showComposer(in: selectedDestination, state: state) else { return false }
         cancelMovement()

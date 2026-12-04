@@ -89,12 +89,16 @@ final class TaskHistoryCalendarTests: XCTestCase {
         XCTAssertEqual(cells["2026-10-05"]?.statusText, "No tasks")
         XCTAssertEqual(cells["2026-10-05"]?.isSelectable, true)
         XCTAssertEqual(cells["2026-10-07"]?.countText, "—")
-        XCTAssertEqual(cells["2026-10-07"]?.statusText, "Not yet")
-        XCTAssertEqual(cells["2026-10-07"]?.isSelectable, false)
-        // Saved future rows from an earlier clock/time-zone change stay readable.
+        XCTAssertEqual(cells["2026-10-07"]?.statusText, "No tasks planned")
+        XCTAssertEqual(cells["2026-10-07"]?.isSelectable, true)
+        XCTAssertEqual(cells["2026-10-07"]?.isPlanned, false)
+        // A future day with saved rows is a planned day.
         XCTAssertEqual(cells["2026-10-20"]?.countText, "1/1")
         XCTAssertEqual(cells["2026-10-20"]?.isFuture, true)
         XCTAssertEqual(cells["2026-10-20"]?.isSelectable, true)
+        XCTAssertEqual(cells["2026-10-20"]?.isPlanned, true)
+        XCTAssertEqual(cells["2026-10-20"]?.statusText, "1 planned")
+        XCTAssertEqual(cells["2026-10-04"]?.isPlanned, false)
     }
 
     func testUnavailableMonthShowsNoCountsAndPaddingStaysDistinct() throws {
@@ -103,7 +107,7 @@ final class TaskHistoryCalendarTests: XCTestCase {
                                         selectedDay: nil, summaries: nil)
         XCTAssertTrue(days(grid).allSatisfy { $0.availability == .unavailable && $0.countText == "Unavailable" })
         XCTAssertEqual(days(grid).first { $0.day == today }?.isSelectable, true)
-        XCTAssertEqual(days(grid).last?.isSelectable, false)
+        XCTAssertEqual(days(grid).last?.isSelectable, true)
         XCTAssertEqual(leadingPadding(grid), 4) // October 1, 2026 is a Thursday.
         XCTAssertEqual(grid.cells.count, 35)
     }

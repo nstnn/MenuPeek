@@ -1,6 +1,6 @@
 ---
 name: verify-menupocket
-description: Launch and drive the real MenuPocket macOS interface (the Today/Later task window, History, category manager, menu bar count and right-click glance, Settings, and the Quick Add panel) on an isolated fixture build, then capture evidence from the Accessibility tree, screenshots, the SQLite rows, and the defaults. Use this after changing anything a MenuPocket user can see or whose saved data it changes, or when asked to verify, test, check, or demo MenuPocket behavior in the running app.
+description: Launch and drive the real MenuPocket macOS interface (the Today/Later task window, Days, category manager, menu bar count and right-click glance, Settings, and the Quick Add panel) on an isolated fixture build, then capture evidence from the Accessibility tree, screenshots, the SQLite rows, and the defaults. Use this after changing anything a MenuPocket user can see or whose saved data it changes, or when asked to verify, test, check, or demo MenuPocket behavior in the running app.
 ---
 
 # Verify MenuPocket

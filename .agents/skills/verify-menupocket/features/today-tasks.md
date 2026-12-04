@@ -48,9 +48,11 @@ Preconditions:
 ## Gotchas
 
 - Every row has a six-dot drag handle. Reordering by dragging cannot be driven here; use the row popover's Move Up, Move Down, and Move To, and report pointer drags as Not tested.
-- While editing, confirming a deletion, renaming or removing a category, or with a Calendar block editor open, `addTask`, the tab control, History, Calendar, and moves are disabled. Finish or cancel first, or the next press does nothing. The idle Categories pane hides the list (so `addTask` and moves are gone) but leaves the tab control and History enabled.
+- While editing, confirming a deletion, renaming or removing a category, or with a Calendar block editor open, `addTask`, the tab control, Days, Calendar, and moves are disabled. Finish or cancel first, or the next press does nothing. The idle Categories pane hides the list (so `addTask` and moves are gone) but leaves the tab control and Days enabled.
 - Draft text is not saved data. A draft survives closing and reopening the window, but not Quit. Do not count it as persistence.
 - General is always the first group; custom categories follow their saved order. Assert membership and counts, not a custom group's index, unless order is the feature under test.
 - `key cmd+a` selects the field's text only while the field has focus. Run `focus` first, and confirm with `value` before typing: while the fixture is in the background Command-A can be ignored and the next `type` appends (see the SKILL's driving gotchas).
 - `id=saveTask` is disabled while the draft is empty, and pressing it then does nothing. That is expected, not a failed press.
 - The Category control's AX value updates a moment after the popover choice. Wait for it, as in the recipe, before reading it.
+
+- **Move to a day.** An unfinished, uncontinued row's actions popover lists Move to Tomorrow and Move to Date… after Move to Later. See [Planned days](history.md#planned-days-recipe) for the expected notice, counts and rows.

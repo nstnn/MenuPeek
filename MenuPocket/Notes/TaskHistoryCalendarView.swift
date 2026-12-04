@@ -79,9 +79,11 @@ struct TaskHistoryCalendarView: View {
                     .underline(cell.isToday)
                 // Loaded empty days stay quiet; unavailable data has a distinct
                 // mark and pane error, never the appearance of an empty month.
-                Text(cell.availability == .unavailable ? "?" : (cell.availability.progress?.total ?? 0) > 0 ? "•" : " ")
+                // A planned future day shows a ring; a past or current day with
+                // tasks shows a dot. The shapes differ, not only the colors.
+                Text(marker(for: cell))
                     .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(cell.isPlanned ? DaybookPalette.accent(colorScheme) : Color.secondary)
                     .accessibilityHidden(true)
             }
             .padding(.vertical, 4)
@@ -96,6 +98,7 @@ struct TaskHistoryCalendarView: View {
             }
         }
         .buttonStyle(.plain)
+        .disabled(history.isPlannedDayBusy && !cell.isSelected)
         .focusable()
         .keyboardFocusAppearance()
         .focused($focusedDay, equals: cell.day)
@@ -122,6 +125,12 @@ struct TaskHistoryCalendarView: View {
         .accessibilityRemoveTraits(cell.isSelectable ? [] : .isButton)
         .accessibilityAddTraits(cell.isSelected ? .isSelected : [])
         .accessibilityIdentifier("historyCalendarDay-\(cell.day.key)")
+    }
+
+    private func marker(for cell: HistoryCalendarDay) -> String {
+        if cell.availability == .unavailable { return "?" }
+        if cell.isPlanned { return "○" }
+        return (cell.availability.progress?.total ?? 0) > 0 ? "•" : " "
     }
 
     private func accessibilityLabel(_ cell: HistoryCalendarDay) -> String {

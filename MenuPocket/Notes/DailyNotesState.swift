@@ -17,9 +17,15 @@ enum DailyNotesIssue: Equatable {
     case moveToToday
     /// Transferring a Today task to Later.
     case moveToLater
+    /// Moving a Today task to a future day.
+    case moveToDay
+    /// Scheduling a Later task onto a future day.
+    case schedule
 
     var message: String {
         switch self {
+        case .moveToDay: "Could not move task to that day. Try again."
+        case .schedule: "Could not schedule task. Try again."
         case .load: "Could not load notes. Try again."
         case .add: "Could not save note. Try again."
         case .complete: "Could not update note. Try again."
@@ -699,6 +705,83 @@ final class DailyNotesState {
             taskIssue = .moveToLater
             return false
         }
+    }
+
+    /// The first day a task may be planned for: tomorrow by the action-time clock.
+    func earliestPlanningDay() -> GregorianDay? {
+        (try? GregorianDay(key: day.keys().today)).flatMap { try? $0.adding(days: 1) }
+    }
+
+    /// Moves one unfinished Today task to the end of a day after today. Like
+    /// Move to Later, it publishes the committed outcome without a reread.
+    @discardableResult
+    func moveTodayToDay(id: UUID, destination: GregorianDay) -> Bool {
+        let keys = day.keys()
+        if todayKey != keys.today || !hasLoadedToday || !hasLoadedCatalog { refresh(keys: keys) }
+        guard !isTerminating, hasLoadedCatalog, hasLoadedToday, todayKey == keys.today,
+              destination.key > keys.today, let repository,
+              let source = notes.first(where: { $0.id == id }),
+              source.dayKey == keys.today, source.isUnfinished else {
+            taskIssue = .moveToDay
+            return false
+        }
+        do {
+            _ = try repository.moveTaskToDay(id: id, from: keys.today, to: destination.key)
+            notes.removeAll { $0.id == id }
+            historyRevision += 1
+            if editingNoteID == id { cancelEditing() }
+            taskIssue = nil
+            return true
+        } catch {
+            switch error {
+            case TaskDayMoveError.notFound, TaskDayMoveError.wrongSourceDay,
+                 TaskDayMoveError.alreadyCompleted, TaskDayMoveError.continued:
+                refresh()
+            default:
+                break
+            }
+            taskIssue = .moveToDay
+            return false
+        }
+    }
+
+    /// Moves one unfinished Later task out of Later to the end of a day after
+    /// today. Later tasks are never dated in place.
+    @discardableResult
+    func scheduleLater(id: UUID, destination: GregorianDay) -> Bool {
+        let keys = day.keys()
+        if !hasLoadedLater || !hasLoadedCatalog { refresh(keys: keys) }
+        guard !isTerminating, hasLoadedCatalog, hasLoadedLater,
+              destination.key > keys.today, let repository,
+              let source = laterTasks.first(where: { $0.id == id }),
+              !source.isCompleted, isAvailable(source.categoryID) else {
+            laterTaskIssue = .schedule
+            return false
+        }
+        do {
+            _ = try repository.moveLaterToToday(id: id, dayKey: destination.key)
+            laterTasks.removeAll { $0.id == id }
+            historyRevision += 1
+            if editingLaterTaskID == id { cancelEditingLater() }
+            laterTaskIssue = nil
+            return true
+        } catch {
+            recordLaterError(error, fallback: .schedule)
+            return false
+        }
+    }
+
+    /// A planned day in Days writes through this connection. A successful
+    /// write rereads Today and Later and advances the browse revision, so the
+    /// month markers, Today's progress and the menu bar count follow.
+    func performPlannedWrite(_ body: (any NoteRepository) throws -> Void) throws {
+        guard !isTerminating else { throw HistoryReadError.terminated }
+        try body(openRepository())
+        refresh()
+    }
+
+    func makePlannedDayState(for plannedDay: GregorianDay) -> PlannedDayState {
+        PlannedDayState(day: plannedDay, dailyState: self, noteDay: day)
     }
 
     /// A History selection is tied to the displayed day and action-time Today.

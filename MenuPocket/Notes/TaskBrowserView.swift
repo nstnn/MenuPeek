@@ -83,7 +83,7 @@ struct TaskBrowserView: View {
     private var backTitle: String {
         switch presentation.route {
         case .unfinishedDay: "Back to Unfinished"
-        case .unfinished: "Back to History"
+        case .unfinished: "Back to Days"
         case .history, .today, .calendar: "Back to Today"
         }
     }
@@ -125,7 +125,7 @@ struct TaskBrowserView: View {
         if presentation.route == .history {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 12) {
-                    Text("History")
+                    Text("Days")
                         .font(.system(size: 24, weight: .medium, design: .monospaced))
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("taskBrowserHeading")
@@ -167,7 +167,9 @@ struct TaskBrowserView: View {
                                 .keyboardFocusAppearance()
                         } else if presentation.route == .history, let history = presentation.historyState {
                             TaskHistoryView(history: history, isWide: isWide,
-                                            calendarWidth: min(260, max(240, contentWidth * 0.30)), state: state)
+                                            calendarWidth: min(260, max(240, contentWidth * 0.30)), state: state,
+                                            onOpenToday: { _ = presentation.selectDestination(.today, state: state) },
+                                            plannedComposerRequest: presentation.plannedComposerRequest)
                         } else if presentation.route == .unfinished, let unfinished = presentation.unfinishedState {
                             UnfinishedTasksView(unfinished: unfinished, focusedDay: $unfinishedDayFocus) { day in
                                 presentation.showUnfinishedDay(day, state: state)
