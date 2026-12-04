@@ -74,11 +74,28 @@ private struct MainAppLoginItemSystem: LoginItemSystemAccess {
     var status: SMAppService.Status { SMAppService.mainApp.status }
 
     func register() throws {
+        TestHost.forbidRealSystemService("login item")
         try SMAppService.mainApp.register()
     }
 
     func unregister() throws {
+        TestHost.forbidRealSystemService("login item")
         try SMAppService.mainApp.unregister()
+    }
+}
+
+/// The hosted XCTest process. Tests inject fakes for system services, so a test that
+/// reaches the Mac's real login item or global hotkey stops here instead of changing it.
+enum TestHost {
+    #if DEBUG
+    static let isActive = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil ||
+        NSClassFromString("XCTestCase") != nil
+    #else
+    static let isActive = false
+    #endif
+
+    static func forbidRealSystemService(_ name: StaticString) {
+        precondition(!isActive, "Hosted tests must inject a fake \(name) service")
     }
 }
 

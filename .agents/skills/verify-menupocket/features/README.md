@@ -28,7 +28,7 @@ This directory is the maintained source for verifying what a MenuPocket user can
 
 ## Feature entry contract
 
-Each feature file starts with an H1 title and a paragraph describing the user-visible behavior, then exactly four H2 sections in this order: `Sub-features`, `How to get to it (user POV)`, `Driving it with fixture.sh + mpax` (starting with `Preconditions:`, then labeled bullets that pair a user action with exact commands and the observable result), and `Gotchas`. Keep implementation details out; name user paths, stable handles, required state, commands, and observable proof.
+`scripts/check-repo-rules.py` enforces each feature file's sections, its listing below, and that every `id=` handle exists in the app source. Keep implementation details out; name user paths, stable handles, required state, commands, and observable proof.
 
 ## Features
 

@@ -53,6 +53,10 @@ running_pid() {
 }
 
 cmd_build() {
+    local leftover
+    for leftover in "$repo/build/verify-menupocket/runs"/*; do
+        [[ -d "$leftover" ]] && echo "WARN: run $(basename "$leftover") was never cleaned up; run: $0 cleanup $(basename "$leftover")" >&2
+    done
     local run; run="$(date +%Y%m%d-%H%M%S)"
     load_run "$run"
     mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources" "$run_dir/bin" "$data" "$evidence"
@@ -114,6 +118,7 @@ PLIST
 JSON
     echo "Built $bundle"
     echo "RUN=$run"
+    echo "When finished, including after a failure: $0 cleanup $run"
 }
 
 cmd_launch() {
@@ -149,6 +154,7 @@ cmd_launch() {
     "$mpax" "$pid" wait status-item 15 >/dev/null || die "status item never appeared"
     "$mpax" "$pid" wait id=todayTab 15 >/dev/null || die "task window never appeared"
     echo "Ready: PID $pid, status item: $("$mpax" "$pid" value status-item)"
+    echo "When finished, including after a failure: $0 cleanup $run"
     echo "$(date '+%T') launch pid=$pid $data_note ${extra[*]:-}" >>"$evidence/actions.log"
 }
 

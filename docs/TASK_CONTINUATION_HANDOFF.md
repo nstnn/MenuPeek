@@ -4,7 +4,7 @@
 
 Select unfinished tasks on a past day in History (including Yesterday and Unfinished), then press Continue today. The whole selection saves atomically. New attempts append to Today with fresh UUIDs and the action-time creation instant, retaining text/category. Source rows keep their day, UUID/rowid, timestamps/completion and saved order, and gain only `continued_on`. A historical 3/5 stays 3/5. Continued originals appear under All with a destination date, leave actionable unfinished lists/reminders, and cannot be continued again. Completing/deleting a target never changes its source.
 
-Schema v5 adds one nullable column to v4 without rewriting rows or ranks. Known earlier schemas upgrade transactionally; incompatible layouts and version 6+ are refused. Before any real-data upgrade, follow [v5 preparation](WORKFLOW.md#schema-v5-upgrade-preparation). This change does not install a release or open the user's saved database.
+Schema v5 adds one nullable column to v4 without rewriting rows or ranks. Known earlier schemas upgrade transactionally; incompatible layouts and version 6+ are refused. Before any real-data upgrade, follow [v5 preparation](WORKFLOW.md#schema-upgrades). This change does not install a release or open the user's saved database.
 
 ## Automated verification
 
